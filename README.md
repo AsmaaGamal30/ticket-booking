@@ -1,58 +1,91 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Ticket Booking
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel API for booking event seats. A user holds a seat for 15 minutes, pays to confirm it, and can cancel for a refund. Holds that are not paid for in time are released automatically.
 
-## About Laravel
+Payments use a fake gateway, so no money is moved.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Requirements
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- PHP 8.3 or later and Composer
+- Node.js and npm
+- SQLite (the default) or PostgreSQL. The migrations use partial unique indexes, which MySQL does not support.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Setup
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer setup
+php artisan db:seed
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Seeding creates a test user (`test@example.com`) and one event with 50 seats. When `APP_ENV=local`, it also prints an API token for that user. Seeding again replaces the token.
 
-## Contributing
+## Running
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Run each of these in its own terminal:
 
-## Code of Conduct
+```bash
+php artisan serve
+php artisan queue:work      # sends confirmations and refunds
+php artisan schedule:work   # releases expired holds every minute
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+With the default `MAIL_MAILER=log`, confirmation emails are written to the application log.
 
-## Security Vulnerabilities
+## API
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Every endpoint needs a Sanctum token. Send these headers:
 
-## License
+```
+Authorization: Bearer <token>
+Accept: application/json
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Method | Path | Body | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/user` | | Get the current user |
+| `POST` | `/api/events/{event}/bookings` | `seat_id` | Hold a seat |
+| `POST` | `/api/bookings/{booking}/payments` | `payment_token`, `idempotency_key` | Pay for a held seat |
+| `DELETE` | `/api/bookings/{booking}` | | Cancel a booking |
+
+Users can only pay for or cancel their own bookings.
+
+### Example
+
+```bash
+curl -X POST http://localhost:8000/api/events/1/bookings \
+  -H "Authorization: Bearer <token>" \
+  -H "Accept: application/json" \
+  -d seat_id=1
+
+curl -X POST http://localhost:8000/api/bookings/1/payments \
+  -H "Authorization: Bearer <token>" \
+  -H "Accept: application/json" \
+  -d payment_token=tok_valid \
+  -d idempotency_key=3f0c7a52-6a4e-4c5b-9d5e-1b2f8c7d9a10
+```
+
+### Payments
+
+- `idempotency_key` must be a UUID. Reuse the same key to retry a request without paying twice, and use a new key to try again after a declined payment.
+- The fake gateway declines the token `tok_declined` and accepts any other.
+
+### Error responses
+
+| Status | Meaning |
+| --- | --- |
+| `401` | The token is missing or invalid |
+| `402` | The payment was declined |
+| `403` | The booking belongs to another user |
+| `404` | The event, seat or booking was not found |
+| `409` | The seat is taken, the booking can no longer be paid for or cancelled, a payment is already in progress, or the idempotency key was used for another booking |
+| `422` | The request body is invalid |
+
+## Using a real payment provider
+
+Implement `App\Services\PaymentGateway` and bind your class in `App\Providers\AppServiceProvider`.
+
+## Tests
+
+```bash
+composer test
+```

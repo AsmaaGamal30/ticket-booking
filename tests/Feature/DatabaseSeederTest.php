@@ -21,4 +21,21 @@ class DatabaseSeederTest extends TestCase
         $this->assertDatabaseCount('events', 1);
         $this->assertSame(50, Event::sole()->seats()->where('status', 'available')->count());
     }
+
+    public function test_seeding_creates_no_api_token_outside_the_local_environment(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseEmpty('personal_access_tokens');
+    }
+
+    public function test_seeding_twice_locally_leaves_one_api_token(): void
+    {
+        $this->app->detectEnvironment(fn (): string => 'local');
+
+        $this->seed(DatabaseSeeder::class);
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+    }
 }
