@@ -25,4 +25,36 @@ class SeatFactory extends Factory
             'held_until' => null,
         ];
     }
+
+    /**
+     * Indicate that the seat is on hold.
+     */
+    public function onHold(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'hold',
+            'held_until' => now()->addMinutes(15),
+        ]);
+    }
+
+    /**
+     * Indicate that the seat is on hold and the hold has expired.
+     */
+    public function holdExpired(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'hold',
+            'held_until' => now()->subMinute(),
+        ]);
+    }
+
+    /**
+     * Indicate that the seat is booked.
+     */
+    public function booked(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'booked',
+        ]);
+    }
 }

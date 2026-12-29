@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['booking_id', 'status', 'amount_cents', 'idempotency_key', 'gateway_reference'])]
+#[Fillable(['booking_id', 'status', 'amount_cents', 'idempotency_key', 'gateway_reference', 'refunded_at'])]
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */
@@ -32,6 +32,7 @@ class Payment extends Model
     {
         return [
             'amount_cents' => 'integer',
+            'refunded_at' => 'datetime',
         ];
     }
 
